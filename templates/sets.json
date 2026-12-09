@@ -30,7 +30,7 @@
       ]
     },
     "vscode-extension": {
-      "summary": "`publish-extension.yml`, `release.config.cjs` and `scripts/vscode-release/release-version.mts`: semantic-release with VS Code's even/odd pre-release versions, publishing to the Marketplace and Open VSX with trusted publishing, and a `vsce-demos` skill for recording demo videos (add `agentic` for its symlinks)",
+      "summary": "`publish-extension.yml`, `release.config.cjs` and `scripts/vscode-release/release-version.mts`: semantic-release with VS Code's even/odd pre-release versions, and a separate job that publishes the release's VSIX to the Marketplace and Open VSX with trusted publishing (HaaLeo/publish-vscode-extension), and a `vsce-demos` skill for recording demo videos (add `agentic` for its symlinks)",
       "needs": [
         "node"
       ]

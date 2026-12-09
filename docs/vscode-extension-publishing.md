@@ -21,6 +21,16 @@ the bump from [Conventional Commits](https://www.conventionalcommits.org/):
 A release run refuses `feat` commits after a release, since it would have to skip an odd minor; publish them
 as a pre-release first. Releases create a `vX.Y.Z` tag and a GitHub release with the VSIX, and never commit.
 
+`publish-extension.yml` has two jobs, so semantic-release and its plugins never run where a registry would
+accept the job's OIDC token:
+
+- `release` has no environment. semantic-release tags the commit with an Octo STS token and packages the VSIX
+  onto the GitHub release.
+- `publish` runs in the `release` environment. It downloads the release's VSIX and publishes it to Open VSX
+  and the Marketplace with
+  [HaaLeo/publish-vscode-extension](https://github.com/HaaLeo/publish-vscode-extension) and trusted
+  publishing. It checks out and installs nothing.
+
 Breaking commits always bump the major version by default. To keep a young project from reaching 2.0.0 by
 accident, turn on the cap in `release.config.cjs` with
 `[path.join(__dirname, "scripts/vscode-release/release-version.mts"), { requireAllowMajor: true }]`. Breaking
@@ -52,7 +62,7 @@ In `package.json`:
 - `engines.vscode`: `^1.63.0` or later, the first version with pre-release extensions.
 - `repository`, `license`, and an `icon` (a 128×128 PNG or larger; SVG is not allowed).
 - `scripts.vscode:prepublish`: the build. The release job installs with `--ignore-scripts`, and vsce runs
-  `vscode:prepublish` when it packages.
+  `vscode:prepublish` when it packages the VSIX for the GitHub release.
 
 In a monorepo, move `release.config.cjs` into the extension's directory, fix the plugin path in it, and set
 `EXTENSION_DIR` in `publish-extension.yml`. Every commit counts toward the version, not only those in that
@@ -86,8 +96,9 @@ Check that it packages: `npx @vscode/vsce package`.
 3. Select **Create**. For a private repository, run the workflow within 48 hours; the first successful
    exchange activates the policy.
 
-The workflow publishes with `vsce publish --oidc`, which needs `id-token: write` and no personal access token.
-Each OIDC token can be exchanged once, and the Marketplace credential lasts 15 minutes.
+The publish job uses the action's `trustedPublishing` input (vsce's OIDC exchange), which needs
+`id-token: write` and no personal access token. Each OIDC token can be exchanged once, and the Marketplace
+credential lasts 15 minutes.
 
 ## Open VSX
 
@@ -150,12 +161,12 @@ npx ovsx publish placeholder.vsix -p <token>
    | Environment name          | `release`               |
 
 3. For a private repository, the dialog shows a registration code instead; it is shown once and expires after
-   7 days. Add it as an `OVSX_REGISTRATION_CODE` secret and pass it to the `ovsx publish` step's environment
+   7 days. Add it as an `OVSX_REGISTRATION_CODE` secret and set it in the **Publish to Open VSX** step's `env`
    for the first publish.
 4. Delete the access token at <https://open-vsx.org/user-settings/tokens>.
 
-Registrations can't be edited; delete and recreate one to change it. The workflow publishes with
-`ovsx publish --trusted-publishing`.
+Registrations can't be edited; delete and recreate one to change it. The publish job uses the action's
+`trustedPublishing` input, which publishes with ovsx's trusted publishing.
 
 ## Verify
 
@@ -173,7 +184,8 @@ Registrations can't be edited; delete and recreate one to change it. The workflo
    ```
 
 The workflow requires a successful CI run on the commit. After a partial failure, use **Re-run failed jobs**:
-the commit already carries the tag, and `--skip-duplicate` skips the registry that already has the version.
+the commit already carries the tag, and the publish job's `skipDuplicate` skips the registry that already has
+the version.
 
 ## README Badges
 
@@ -204,7 +216,7 @@ header (logo, title, badge row) and applies the same rule.
 ## Troubleshooting
 
 - **Marketplace refuses the token:** a Trusted Publishing policy field doesn't match. The environment must be
-  `release`, because the job runs in it.
+  `release`, because the publish job runs in it.
 - **Open VSX refuses trusted publishing:** check that you own the namespace, that the extension has a
   published version, and that `publisher` matches the namespace's case.
 - **`Tag the last published version before publishing a pre-release`:** the first run must be a release, so

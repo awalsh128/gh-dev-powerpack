@@ -156,7 +156,8 @@ cat <<EOF
      Workflow filename:         $workflow
      Environment name:          $environment
    For a private repository, the dialog shows a registration code once; it expires in 7 days. Add
-   it as an OVSX_REGISTRATION_CODE secret and pass it to the ovsx publish step for the first run.
+   it as an OVSX_REGISTRATION_CODE secret and set it in the "Publish to Open VSX" step's env for
+   the first run.
 2. Delete the access token at $OPEN_VSX/user-settings/tokens.
 3. Release with: gh workflow run $workflow --ref main -f dry_run=false
 EOF
