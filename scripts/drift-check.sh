@@ -13,13 +13,28 @@
 #   missing-permissions (category permissions, not fixable)  a job with no `permissions:` block in a workflow that
 #                                    has no top-level one either, so it gets the token's broad default. Not
 #                                    fixable because the right permissions depend on what the job does.
+#
+# Only files git tracks or doesn't ignore are checked, so vendored copies such as an action's node_modules are
+# skipped; outside a git work tree, every file is checked except those under node_modules.
 set -euo pipefail
+
+# Prints the sorted .yml and .yaml files under the given directories that the rules check.
+yaml_files() {
+  local specs=() dir
+  for dir in "$@"; do specs+=("$dir/*.yml" "$dir/*.yaml"); done
+  if ! git rev-parse --is-inside-work-tree &>/dev/null; then
+    find "$@" -type f \( -name '*.yml' -o -name '*.yaml' \) -not -path '*/node_modules/*' 2>/dev/null | sort
+    return 0
+  fi
+  # --cached still lists a tracked file deleted from the work tree, so keep only files that exist.
+  git ls-files -z --cached --others --exclude-standard -- "${specs[@]}" |
+    while IFS= read -r -d '' f; do if [[ -f "$f" ]]; then printf '%s\n' "$f"; fi; done | sort
+}
 
 # Prints "file:line:ref-owner/name@ref" for each remote `uses:` whose ref is not a 40-character SHA.
 unpinned_uses() {
   local files=()
-  while IFS= read -r f; do files+=("$f"); done < <(
-    find .github/workflows .github/actions -type f \( -name '*.yml' -o -name '*.yaml' \) 2>/dev/null | sort)
+  while IFS= read -r f; do files+=("$f"); done < <(yaml_files .github/workflows .github/actions)
   [[ ${#files[@]} -eq 0 ]] && return 0
   # Local (./) and docker:// uses have no ref to pin.
   grep -HnE '^\s*(-\s+)?uses:\s*' "${files[@]}" |
@@ -31,8 +46,7 @@ unpinned_uses() {
 # Prints "file:line" for each `runs-on: ubuntu-latest` written as a plain string (quotes and a comment allowed).
 unpinned_runner() {
   [[ -d .github/workflows ]] || return 0
-  find .github/workflows -type f \( -name '*.yml' -o -name '*.yaml' \) | sort |
-    xargs -r grep -HnE '^\s*runs-on:\s*["'"'"']?ubuntu-latest["'"'"']?\s*(#.*)?$' |
+  yaml_files .github/workflows | xargs -r grep -HnE '^\s*runs-on:\s*["'"'"']?ubuntu-latest["'"'"']?\s*(#.*)?$' |
     sed -E 's/^([^:]+):([0-9]+):.*$/\1:\2/' || true
 }
 
@@ -50,7 +64,7 @@ missing_permissions() {
         job = $1; sub(/:$/, "", job); jl = NR; has = 0; next }
       injobs && /^    permissions:/ { has = 1 }
       END { if (job != "" && !has) print FILENAME ":" jl ":" job }' "$f"
-  done < <(find .github/workflows -type f \( -name '*.yml' -o -name '*.yaml' \) | sort)
+  done < <(yaml_files .github/workflows)
 }
 
 findings=$(
