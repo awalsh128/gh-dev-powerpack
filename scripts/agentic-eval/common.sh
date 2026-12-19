@@ -3,7 +3,10 @@
 # EVAL_DIR    Where clones, transcripts and results go (default: $TMPDIR/agentic-eval).
 # TASKS_FILE  Repo-specific task definitions (default: tasks_example.sh next to this file).
 
-eval_scripts="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=../lib/scripts-common/all.sh
+source "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../lib/scripts-common/all.sh"
+
+eval_scripts="$(path_script_dir)"
 powerpack="$(cd "$eval_scripts/../.." && pwd)"
 EVAL_DIR="${EVAL_DIR:-${TMPDIR:-/tmp}/agentic-eval}"
 TASKS_FILE="${TASKS_FILE:-$eval_scripts/tasks_example.sh}"

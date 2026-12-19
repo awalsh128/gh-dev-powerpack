@@ -12,28 +12,30 @@
 # Run it from the repository's root, with `gh` logged in as an admin of the repository.
 set -euo pipefail
 
-dry_run=false
+# shellcheck source=lib/scripts-common/all.sh
+source "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/lib/scripts-common/all.sh"
+
+DRY_RUN=false
 repo=""
 environment="release"
+# shellcheck disable=SC2034 # DRY_RUN is read by dryrun_enabled and dryrun_run.
 while getopts "nr:e:h" opt; do
   case "$opt" in
-    n) dry_run=true ;;
+    n) DRY_RUN=true ;;
     r) repo="$OPTARG" ;;
     e) environment="$OPTARG" ;;
-    *) sed -n '2,11p' "$0"; exit 1 ;;
+    *) usage_from_header; exit 1 ;;
   esac
 done
-here="$(cd "$(dirname "$0")" && pwd)"
-repo="${repo:-$(gh repo view --json nameWithOwner --jq .nameWithOwner)}"
-
-source "$(dirname "${BASH_SOURCE[0]}")/common.sh"
+here="$(path_script_dir)"
+repo="${repo:-$(gh_current_repo)}"
 
 echo "Repository: $repo"
-default_branch="$(gh api "repos/$repo" --jq .default_branch)"
+default_branch="$(gh_default_branch "$repo")"
 app_id="$(gh api /apps/octo-sts --jq .id)"
 
-step "Environment '$environment' (main and staging only)"
-run gh api -X PUT "repos/$repo/environments/$environment" \
+console_step "Environment '$environment' (main and staging only)"
+dryrun_run gh api -X PUT "repos/$repo/environments/$environment" \
   -F deployment_branch_policy[protected_branches]=false \
   -F deployment_branch_policy[custom_branch_policies]=true --silent
 existing="$(gh api "repos/$repo/environments/$environment/deployment-branch-policies" \
@@ -42,28 +44,28 @@ for branch in main staging; do
   if grep -qx "$branch" <<<"$existing"; then
     echo "$branch is already allowed."
   else
-    run gh api -X POST "repos/$repo/environments/$environment/deployment-branch-policies" \
+    dryrun_run gh api -X POST "repos/$repo/environments/$environment/deployment-branch-policies" \
       -f name="$branch" -f type=branch --silent
   fi
 done
 
-step "Immutable releases (published tags and assets can no longer change)"
+console_step "Immutable releases (published tags and assets can no longer change)"
 if [[ "$(gh api "repos/$repo/immutable-releases" --jq .enabled 2>/dev/null || echo false)" == "true" ]]; then
   echo "Already enabled."
 else
-  run gh api -X PUT "repos/$repo/immutable-releases" --silent
+  dryrun_run gh api -X PUT "repos/$repo/immutable-releases" --silent
 fi
 
-step "Private vulnerability reporting (public repositories; SECURITY.md links to it)"
+console_step "Private vulnerability reporting (public repositories; SECURITY.md links to it)"
 if [[ "$(gh api "repos/$repo" --jq .private)" == "true" ]]; then
   echo "Private repository; skipped."
 elif [[ "$(gh api "repos/$repo/private-vulnerability-reporting" --jq .enabled 2>/dev/null || echo false)" == "true" ]]; then
   echo "Already enabled."
 else
-  run gh api -X PUT "repos/$repo/private-vulnerability-reporting" --silent
+  dryrun_run gh api -X PUT "repos/$repo/private-vulnerability-reporting" --silent
 fi
 
-step "Octo STS trust policies on $default_branch"
+console_step "Octo STS trust policies on $default_branch"
 policies=0
 for dir in .github/chainguard; do
   for file in "$dir"/*.sts.yaml; do
@@ -80,16 +82,12 @@ if [[ "$policies" -eq 0 ]]; then
   echo "No .github/chainguard/*.sts.yaml here. Bootstrap the release sets first."
 fi
 
-step "Rulesets (Octo STS app $app_id may bypass main and tags)"
+console_step "Rulesets (Octo STS app $app_id may bypass main and tags)"
 if [[ -d .github/rulesets ]]; then
-  if "$dry_run"; then
-    echo "+ $here/apply_rulesets.sh -r $repo -a $app_id"
-  else
-    "$here/apply_rulesets.sh" -r "$repo" -a "$app_id"
-  fi
+  dryrun_run "$here/apply_rulesets.sh" -r "$repo" -a "$app_id"
 else
   echo "No .github/rulesets here; skipped."
 fi
 
-manual "Install the Octo STS app on $repo (Only select repositories):
+console_manual "Install the Octo STS app on $repo (Only select repositories):
          https://github.com/apps/octo-sts"

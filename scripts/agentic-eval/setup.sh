@@ -8,7 +8,7 @@ set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/common.sh"
 
 task="${1:?task id}" cond="${2:?baseline or set}"
-[[ "$cond" == baseline || "$cond" == set ]] || { echo "Condition must be baseline or set" >&2; exit 1; }
+[[ "$cond" == baseline || "$cond" == set ]] || console_die "Condition must be baseline or set"
 find_task "$task"
 
 dir="$EVAL_DIR/runs/$task-$cond"

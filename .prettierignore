@@ -3,3 +3,5 @@ templates/
 .git/
 node_modules/
 package-lock.json
+# Vendored from awalsh128/scripts-common; update it with its own update.sh, not by hand.
+scripts/lib/scripts-common/

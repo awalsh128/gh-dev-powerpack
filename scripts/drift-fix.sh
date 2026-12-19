@@ -9,7 +9,10 @@
 # can't be resolved; any unknown rule exits 1 without touching anything.
 set -euo pipefail
 
-check="$(dirname "$0")/drift-check.sh"
+# shellcheck source=lib/scripts-common/all.sh
+source "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/lib/scripts-common/all.sh"
+
+check="$(path_script_dir)/drift-check.sh"
 
 # Escapes a string for use inside a sed regex.
 re_escape() { printf '%s' "$1" | sed 's/[][\.*^$|/]/\\&/g'; }
@@ -29,7 +32,7 @@ fix_unpinned_uses() {
       # The commits endpoint resolves tags (including annotated ones) and branches to a commit.
       sha="$(gh api "repos/$repo/commits/$ref" -q .sha 2>/dev/null || true)"
       if [[ ! "$sha" =~ ^[0-9a-f]{40}$ ]]; then
-        echo "drift-fix: could not resolve $repo@$ref ($path:$line)" >&2
+        console_error "drift-fix: could not resolve $repo@$ref ($path:$line)"
         failed=1
         continue
       fi
@@ -53,5 +56,5 @@ fix_unpinned_runner() {
 case "${DRIFT_RULE:-}" in
   unpinned-uses) fix_unpinned_uses ;;
   unpinned-runner) fix_unpinned_runner ;;
-  *) echo "drift-fix: no fixer for rule '${DRIFT_RULE:-}'" >&2; exit 1 ;;
+  *) console_die "drift-fix: no fixer for rule '${DRIFT_RULE:-}'" ;;
 esac

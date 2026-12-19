@@ -16,22 +16,26 @@
 # a repo that later takes the same name doesn't match; override with OWNER_ID= and REPO_ID=.
 set -euo pipefail
 
-here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=scripts/lib/scripts-common/all.sh
+source "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/scripts/lib/scripts-common/all.sh"
+
+here="$(path_script_dir)"
 available_sets() {
   find "$here/templates" -mindepth 2 -maxdepth 2 -type d -printf '%f\n' | sort | tr '\n' ' '
 }
 force=false
-dry_run=false
+DRY_RUN=false
+# shellcheck disable=SC2034 # DRY_RUN is read by dryrun_enabled.
 while getopts "fnh" opt; do
   case "$opt" in
     f) force=true ;;
-    n) dry_run=true ;;
-    *) sed -n '2,18p' "$0"; exit 1 ;;
+    n) DRY_RUN=true ;;
+    *) usage_from_header; exit 1 ;;
   esac
 done
 shift $((OPTIND - 1))
 if [[ $# -lt 2 ]]; then
-  sed -n '2,18p' "$0"
+  usage_from_header
   echo "Available sets: $(available_sets)"
   exit 1
 fi
@@ -46,8 +50,7 @@ REPO="${REPO:-${slug##*/}}"
 REPO="${REPO:-$(basename "$target")}"
 MAINTAINER="${MAINTAINER:-$OWNER}"
 if [[ -z "$OWNER" ]]; then
-  echo "Could not find the GitHub owner from the origin remote; set OWNER=..." >&2
-  exit 1
+  console_die "Could not find the GitHub owner from the origin remote; set OWNER=..."
 fi
 echo "Target: $target ($OWNER/$REPO, maintainer $MAINTAINER)"
 
@@ -67,7 +70,7 @@ if [[ -z "${OWNER_ID:-}" || -z "${REPO_ID:-}" ]]; then
   echo "         Trust policies keep __OWNER_ID__ and __REPO_ID__; set OWNER_ID= and REPO_ID= and re-run with -f." >&2
 fi
 
-if command -v jq >/dev/null 2>&1; then
+if cmd_exists jq; then
   for set in "$@"; do
     while read -r need; do
       [[ " $* " == *" $need "* ]] || echo "Warning: '$set' needs '$need', which is not in this command." >&2
@@ -78,8 +81,7 @@ fi
 for set in "$@"; do
   src="$(compgen -G "$here/templates/*/$set" | head -n1 || true)"
   if [[ -z "$src" || ! -d "$src" ]]; then
-    echo "Unknown set '$set'. Available: $(available_sets)" >&2
-    exit 1
+    console_die "Unknown set '$set'. Available: $(available_sets)"
   fi
   while IFS= read -r -d '' file; do
     rel="${file#"$src"/}"
@@ -94,7 +96,7 @@ for set in "$@"; do
       continue
     fi
     echo "  write  $rel ($set)"
-    "$dry_run" && continue
+    dryrun_enabled && continue
     mkdir -p "$(dirname "$dest")"
     if [[ -L "$file" ]]; then
       ln -sfn "$(readlink "$file")" "$dest"
@@ -107,4 +109,4 @@ for set in "$@"; do
   done < <(find "$src" \( -type f -o -type l \) -print0 | sort -z)
 done
 
-"$dry_run" || echo "Done. Review the changes with: git -C '$target' status"
+dryrun_enabled || echo "Done. Review the changes with: git -C '$target' status"
