@@ -31,7 +31,8 @@ slug="$(sed -E 's#^(https://github.com/|git@github.com:)##; s#\.git$##' <<<"$rem
 echo "GitHub: $slug (deploys from $branch)"
 
 step "Turn on Pages with GitHub Actions as the source"
-build_type="$(gh api "repos/$slug/pages" --jq .build_type 2>/dev/null || true)"
+# gh prints the error body on stdout when Pages is off, so a failed call must leave the value empty.
+build_type="$(gh api "repos/$slug/pages" --jq .build_type 2>/dev/null)" || build_type=""
 if [[ "$build_type" == "workflow" ]]; then
   echo "Pages already deploys from GitHub Actions; skipping."
 elif [[ -n "$build_type" ]]; then
@@ -47,7 +48,7 @@ run gh api -X PUT "repos/$slug/environments/github-pages" --silent --input - <<<
   "deployment_branch_policy": { "protected_branches": false, "custom_branch_policies": true }
 }'
 policies="$(gh api "repos/$slug/environments/github-pages/deployment-branch-policies" \
-  --jq '.branch_policies[] | "\(.id) \(.type // "branch") \(.name)"' 2>/dev/null || true)"
+  --jq '.branch_policies[] | "\(.id) \(.type // "branch") \(.name)"' 2>/dev/null)" || policies=""
 found=false
 while read -r id type name; do
   [[ -z "$id" ]] && continue
@@ -64,7 +65,7 @@ if ! "$found"; then
 fi
 
 step "Set the repository website"
-url="$(gh api "repos/$slug/pages" --jq .html_url 2>/dev/null || true)"
+url="$(gh api "repos/$slug/pages" --jq .html_url 2>/dev/null)" || url=""
 url="${url:-https://${slug%%/*}.github.io/${slug##*/}/}"
 if [[ "$(gh repo view "$slug" --json homepageUrl --jq .homepageUrl)" == "$url" ]]; then
   echo "Website is already $url; skipping."
