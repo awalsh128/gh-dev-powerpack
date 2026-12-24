@@ -13,11 +13,16 @@ set -o errexit -o nounset -o pipefail
 readonly REPO="awalsh128/scripts-common"
 readonly API="https://api.github.com/repos/${REPO}"
 
+# The folder the new copy is built in. Set by main and removed on exit, so a failure leaves nothing behind.
+STAGED_DIR=""
+
+# Prints an error and exits with status 1.
 function fail {
   echo "update.sh: error: $*" >&2
   exit 1
 }
 
+# Prints the usage line and exits with the given status.
 function usage {
   echo "Usage: update.sh [--ref <tag|branch|commit>] [--dest <dir>]" >&2
   exit "$1"
@@ -26,6 +31,7 @@ function usage {
 # Prints the latest release tag, or main when the repo has no release yet.
 function latest_ref {
   local tag
+  # sed, not jq, picks the one field out of the JSON, so a first install needs nothing beyond curl and tar.
   tag="$(curl -fsSL "${API}/releases/latest" 2>/dev/null | sed -n 's/^ *"tag_name": *"\([^"]*\)".*/\1/p')" || true
   echo "${tag:-main}"
 }
@@ -55,6 +61,10 @@ function fetch_lib {
   rm -rf "$archive_dir"
 }
 
+function remove_staged_dir {
+  [[ -z "$STAGED_DIR" ]] || rm -rf -- "$STAGED_DIR"
+}
+
 function main {
   local ref="" dest=""
   while [[ $# -gt 0 ]]; do
@@ -78,19 +88,20 @@ function main {
 
   # Build the new copy beside the old one, then swap folders, so a failed download leaves the old copy intact.
   mkdir -p "$(dirname "$dest")"
-  local staged
-  staged="$(mktemp -d "$(dirname "$dest")/.scripts-common.XXXXXX")"
-  fetch_lib "$commit" "$staged"
-  printf 'ref=%s\ncommit=%s\n' "$ref" "$commit" >"$staged/VERSION"
-  chmod 755 "$staged"
+  STAGED_DIR="$(mktemp -d "$(dirname "$dest")/.scripts-common.XXXXXX")"
+  trap remove_staged_dir EXIT
+  fetch_lib "$commit" "$STAGED_DIR"
+  printf 'ref=%s\ncommit=%s\n' "$ref" "$commit" >"$STAGED_DIR/VERSION"
+  chmod 755 "$STAGED_DIR"
   if [[ -d "$dest" ]]; then
-    mv "$dest" "${staged}.old"
-    mv "$staged" "$dest"
-    rm -rf "${staged}.old"
+    mv "$dest" "${STAGED_DIR}.old"
+    mv "$STAGED_DIR" "$dest"
+    rm -rf "${STAGED_DIR}.old"
   else
-    mv "$staged" "$dest"
+    mv "$STAGED_DIR" "$dest"
   fi
   echo "update.sh: installed ${REPO} ${ref} (${commit:0:7}) into ${dest}"
 }
 
-main "$@"
+# BASH_SOURCE is empty when the script is piped into bash, which counts as being run.
+if [[ "${BASH_SOURCE[0]:-$0}" == "$0" ]]; then main "$@"; fi
