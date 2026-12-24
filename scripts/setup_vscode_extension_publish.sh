@@ -19,15 +19,19 @@
 # are skipped.
 set -euo pipefail
 
-dry_run=false
+# shellcheck source=lib/scripts-common/all.sh
+source "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/lib/scripts-common/all.sh"
+
+DRY_RUN=false
 workflow="publish-extension.yml"
 environment="release"
+# shellcheck disable=SC2034 # DRY_RUN is read by dryrun_enabled and dryrun_run.
 while getopts "nw:e:h" opt; do
   case "$opt" in
-    n) dry_run=true ;;
+    n) DRY_RUN=true ;;
     w) workflow="$OPTARG" ;;
     e) environment="$OPTARG" ;;
-    *) sed -n '2,20p' "$0"; exit 1 ;;
+    *) usage_from_header; exit 1 ;;
   esac
 done
 shift $((OPTIND - 1))
@@ -37,17 +41,15 @@ VSCE="@vscode/vsce@4.1.0"
 OVSX="ovsx@1.3.0"
 OPEN_VSX="https://open-vsx.org"
 
-source "$(dirname "${BASH_SOURCE[0]}")/common.sh"
 pause() {
-  "$dry_run" && return
-  read -r -p "Press Enter when done... " _
+  dryrun_enabled && return
+  prompt_pause "Press Enter when done..."
 }
 # Prints the HTTP status of a GET request.
 status() { curl -s -o /dev/null -w '%{http_code}' "$1"; }
 
 if [[ ! -f "$dir/package.json" ]]; then
-  echo "No package.json in $dir." >&2
-  exit 1
+  console_die "No package.json in $dir."
 fi
 field() { node -p "require('$dir/package.json').$1 || ''"; }
 publisher="$(field publisher)"
@@ -59,13 +61,12 @@ slug="$(sed -E 's#^(https://github.com/|git@github.com:)##; s#\.git$##' <<<"$rem
 owner="${slug%%/*}"
 repo="${slug##*/}"
 if [[ -z "$publisher" || -z "$name" ]]; then
-  echo "package.json needs publisher and name." >&2
-  exit 1
+  console_die "package.json needs publisher and name."
 fi
 echo "Extension: $publisher.$name"
 echo "GitHub:    $slug (workflow $workflow, environment $environment)"
 
-step "Visual Studio Marketplace"
+console_step "Visual Studio Marketplace"
 cat <<EOF
 [MANUAL] Create the publisher and its Trusted Publishing policy:
 1. Sign in at https://marketplace.visualstudio.com/manage with a Microsoft account.
@@ -83,7 +84,7 @@ cat <<EOF
 EOF
 pause
 
-step "Open VSX account"
+console_step "Open VSX account"
 if [[ -z "${OVSX_PAT:-}" ]]; then
   cat <<EOF
 [MANUAL] Open VSX needs an access token once, to create the namespace and the placeholder:
@@ -94,7 +95,7 @@ if [[ -z "${OVSX_PAT:-}" ]]; then
    "Show Publisher Agreement", and "Agree".
 4. Open $OPEN_VSX/user-settings/tokens, select "Generate New Token", and copy it.
 EOF
-  if ! "$dry_run"; then
+  if ! dryrun_enabled; then
     read -r -s -p "Paste the Open VSX token: " OVSX_PAT
     echo
   fi
@@ -102,19 +103,19 @@ fi
 # ovsx reads the token from the environment, which keeps it out of the process list.
 export OVSX_PAT="${OVSX_PAT:-}"
 
-step "Open VSX namespace"
+console_step "Open VSX namespace"
 if [[ "$(status "$OPEN_VSX/api/$publisher")" == 200 ]]; then
   echo "Namespace $publisher exists; skipping."
 else
-  run npx --yes "$OVSX" create-namespace "$publisher"
+  dryrun_run npx --yes "$OVSX" create-namespace "$publisher"
 fi
 
-step "Open VSX placeholder"
+console_step "Open VSX placeholder"
 if [[ "$(status "$OPEN_VSX/api/$publisher/$name")" == 200 ]]; then
   echo "$publisher.$name already has a version; skipping."
 else
-  placeholder="$(mktemp -d)"
-  trap 'rm -rf "$placeholder"' EXIT
+  placeholder=""
+  tempdir_make placeholder
   NAME="$name" PUBLISHER="$publisher" DISPLAY="${display_name:-$name}" ENGINE="$engine" \
     SLUG="$slug" node -e '
     const fs = require("fs");
@@ -133,11 +134,11 @@ else
     fs.writeFileSync(process.argv[1] + "/README.md",
       `# ${env.DISPLAY}\n\nPlaceholder. See https://github.com/${env.SLUG}.\n`);
   ' "$placeholder"
-  (cd "$placeholder" && run npx --yes "$VSCE" package --skip-license --out placeholder.vsix)
-  run npx --yes "$OVSX" publish "$placeholder/placeholder.vsix"
+  (cd "$placeholder" && dryrun_run npx --yes "$VSCE" package --skip-license --out placeholder.vsix)
+  dryrun_run npx --yes "$OVSX" publish "$placeholder/placeholder.vsix"
 fi
 
-step "Remaining manual steps for Open VSX"
+console_step "Remaining manual steps for Open VSX"
 # A verified namespace has an owner; trusted publishing requires that you are it.
 if curl -s "$OPEN_VSX/api/$publisher" | grep -q '"verified":true'; then
   echo "Namespace $publisher is verified. If you are not its owner, ask the owner to add you."
