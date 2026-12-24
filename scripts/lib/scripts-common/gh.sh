@@ -17,13 +17,15 @@ function gh_default_branch {
   gh api "repos/${repo}" --jq .default_branch
 }
 
-# Prints the tag of a repository's latest release, or fails when it has none. Needs curl, not gh.
-# Usage: gh_latest_release_tag <owner/name>
+# Prints the tag of a repository's latest release. Fails when it has none, or when GitHub does not answer
+# within the timeout (default 20 seconds). Needs curl, not gh.
+# Usage: gh_latest_release_tag <owner/name> [timeout seconds]
 function gh_latest_release_tag {
-  local -r repo="$1"
+  local -r repo="$1" timeout="${2:-20}"
   # The release page's redirect names the tag, which avoids the rate-limited API and parsing its JSON.
   local url
-  url="$(curl -fsSLI -o /dev/null -w '%{url_effective}' "https://github.com/${repo}/releases/latest")" || return 1
+  url="$(curl -fsSLI --max-time "$timeout" -o /dev/null -w '%{url_effective}' \
+    "https://github.com/${repo}/releases/latest")" || return 1
   # A repository with no release redirects to its release list, which has no tag in its address.
   [[ "$url" == */releases/tag/* ]] || return 1
   echo "${url##*/releases/tag/}"
