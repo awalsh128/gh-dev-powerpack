@@ -62,7 +62,6 @@ fi
 
 # 4. Every script is in the README and starts with a header comment.
 for script in scripts/*.sh; do
-  [[ "$script" == scripts/common.sh ]] && continue
   grep -qF "$script" README.md || fail "$script is not in the README Scripts table"
   [[ "$(sed -n '2p' "$script")" == '#'* ]] || fail "$script has no header comment describing it"
 done

@@ -143,6 +143,7 @@ After bootstrapping, edit:
 | `scripts/setup_vscode_extension_publish.sh` | Create the Open VSX namespace and publish a placeholder version; prints the Marketplace and Open VSX trusted publishing steps with your values                                                                                                                   |
 | `scripts/check-docs.sh`                     | Check that the README, docs, scripts and templates agree (set list, `needs`, links, script mentions); `--fix` regenerates the README set tables from `templates/sets.json`                                                                                       |
 | `scripts/safe_fetch_exec.sh`                | Safer replacement for `curl \| bash`: download over HTTPS, check the SHA-256 the publisher lists, then run (`--dry-run` to read it first). Cite the published hash in a repo's install docs; see [Installing from a script](docs/safe-install.md)                |
+| `scripts/lib/scripts-common/`               | Vendored [scripts-common](https://github.com/awalsh128/scripts-common) helpers (console output, dry runs, prompts, `gh` lookups) that the scripts source; update it with `scripts/lib/scripts-common/update.sh` and commit the result                            |
 
 ## Sources
 

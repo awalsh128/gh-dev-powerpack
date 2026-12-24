@@ -7,17 +7,20 @@
 #       promote workflow can push to main and the release workflow can create tags.
 set -euo pipefail
 
+# shellcheck source=lib/scripts-common/all.sh
+source "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/lib/scripts-common/all.sh"
+
 repo=""
 app_id=""
 while getopts "r:a:h" opt; do
   case "$opt" in
     r) repo="$OPTARG" ;;
     a) app_id="$OPTARG" ;;
-    *) sed -n '2,8p' "$0"; exit 1 ;;
+    *) usage_from_header; exit 1 ;;
   esac
 done
 shift $((OPTIND - 1))
-repo="${repo:-$(gh repo view --json nameWithOwner --jq .nameWithOwner)}"
+repo="${repo:-$(gh_current_repo)}"
 files=("$@")
 [[ ${#files[@]} -gt 0 ]] || files=(.github/rulesets/*.json)
 
